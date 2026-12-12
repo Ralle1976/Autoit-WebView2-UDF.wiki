@@ -6,12 +6,12 @@ Das WV2React Framework ist eine Erweiterung fuer die WebView2 UDF, die moderne U
 
 WV2React ermoeglicht die Erstellung moderner Web-basierter Benutzeroberflaechen in AutoIt-Anwendungen. Das Framework bietet:
 
-- **27 vorgefertigte UI-Komponenten**
+- **29 vorgefertigte UI-Komponenten** (plus Grid- und Map-Module)
 - **Dual-Mode Rendering** (DOM API oder React 18)
 - **Light/Dark Mode Theming**
 - **Bidirektionales Event-System**
-- **Grid mit Sortierung, Filterung, Paginierung**
-- **Leaflet.js Kartenintegration**
+- **Grid mit Sortierung, Filterung, Paginierung** (`WV2React_Grid.au3`)
+- **Leaflet.js Kartenintegration** (`WV2React_Map.au3`)
 
 ## Render-Modi
 
@@ -31,30 +31,32 @@ Das Framework unterstuetzt zwei Rendering-Engines:
 
 ### 1. Framework kopieren
 
-Kopieren Sie den `ReactFramework` Ordner in Ihr Projekt:
+Kopieren Sie den `ReactFramework` Ordner (zusammen mit `Include/` und den DLLs aus `bin/`) in Ihr Projekt:
 
 ```
 MeinProjekt/
 ├── MeinScript.au3
+├── Include/                   ; Core WebView2 UDF + DLLs
 └── ReactFramework/
     ├── Include/
     │   ├── WV2React_Core.au3
     │   ├── WV2React_Grid.au3
     │   ├── WV2React_Map.au3
+    │   ├── WV2React_UI.au3
     │   └── js/
+    │       ├── all-components.js
+    │       ├── components/
     │       ├── dom/           ; DOM API Komponenten
     │       └── react/         ; React Komponenten
     └── Examples/
 ```
 
-### 2. DLLs kopieren
+### 2. DLLs bereitstellen
 
-Kopieren Sie die 4 WebView2-DLLs aus dem `bin/` Verzeichnis in Ihr Skript-Verzeichnis:
+Stellen Sie die WebView2-DLLs aus dem `bin/` Verzeichnis im Skript-Verzeichnis, `bin/` oder `Include/` bereit:
 
-- `WebView2Loader_x64.dll`
-- `WebView2Loader_x86.dll`
-- `WebView2Helper_x64.dll`
-- `WebView2Helper_x86.dll`
+- `WebView2Loader_x64.dll` / `WebView2Loader_x86.dll`
+- `WebView2Helper_x64.dll` / `WebView2Helper_x86.dll` (optional, AutoIt-nativer Fallback vorhanden)
 
 ### 3. Framework einbinden
 
@@ -84,9 +86,9 @@ If @error Then Exit MsgBox(16, "Fehler", "WebView2 konnte nicht initialisiert we
 ; Event-Handler registrieren
 _WV2React_OnEvent(_OnComponentEvent)
 
-; Button erstellen
+; Komponente erstellen: _WV2React_CreateComponent($sType, $sId, $aOptions)
 Local $aOptions[2] = ["text", "Klick mich!"]
-_WV2React_CreateComponent("myButton", "WV2Button", $aOptions)
+_WV2React_CreateComponent("button", "myButton", $aOptions)
 
 ; Hauptschleife (WICHTIG: Mit Message-Pump!)
 Local $tMSG = DllStructCreate("hwnd;uint;wparam;lparam;dword;int[2]")
@@ -119,131 +121,135 @@ Local $oWebView = _WV2React_Init($hGUI, 0, 0, 800, 600, "light", "#3B82F6", "rea
 
 ## API-Referenz
 
-### Core-Funktionen
+### Core-Funktionen (`WV2React_Core.au3`)
 
-#### _WV2React_Init
+#### `_WV2React_Init`
 Initialisiert das Framework.
 
 ```autoit
-$oWebView = _WV2React_Init($hGUI, $iX, $iY, $iWidth, $iHeight, $sTheme = "light", $sPrimaryColor = "#3B82F6", $sRenderMode = "dom")
+$oWebView = _WV2React_Init($hGUI, $iX, $iY, $iWidth, $iHeight, $sTheme = "light", $sPrimaryColor = "", $sRenderMode = "dom")
 ```
 
 | Parameter | Typ | Beschreibung |
 |-----------|-----|--------------|
-| $hGUI | Handle | GUI-Handle |
-| $iX, $iY | Integer | Position |
-| $iWidth, $iHeight | Integer | Groesse |
-| $sTheme | String | "light" oder "dark" |
-| $sPrimaryColor | String | Hex-Farbe (z.B. "#3B82F6") |
-| $sRenderMode | String | "dom" (Standard) oder "react" |
+| `$hGUI` | Handle | GUI-Handle |
+| `$iX`, `$iY` | Integer | Position |
+| `$iWidth`, `$iHeight` | Integer | Groesse |
+| `$sTheme` | String | `"light"` oder `"dark"` |
+| `$sPrimaryColor` | String | Hex-Farbe (z.B. `"#3B82F6"`) |
+| `$sRenderMode` | String | `"dom"` (Standard) oder `"react"` |
 
-#### _WV2React_CreateComponent
+#### `_WV2React_CreateComponent`
 Erstellt eine UI-Komponente.
 
 ```autoit
-_WV2React_CreateComponent($sId, $sType, $aOptions)
+_WV2React_CreateComponent($sType, $sId, $aOptions = Default)
 ```
 
 | Parameter | Typ | Beschreibung |
 |-----------|-----|--------------|
-| $sId | String | Eindeutige ID |
-| $sType | String | Komponententyp (z.B. "WV2Button") |
-| $aOptions | Array | Key-Value Paare fuer Optionen |
+| `$sType` | String | Komponententyp (z.B. `"button"`, `"card"`, `"grid"`, `"map"`) |
+| `$sId` | String | Eindeutige Komponenten-ID |
+| `$aOptions` | Array / JSON-String | Optional: Key-Value Paare oder JSON-String fuer Optionen |
 
-#### _WV2React_UpdateComponent
+#### `_WV2React_UpdateComponent`
 Aktualisiert eine Komponente.
 
 ```autoit
-_WV2React_UpdateComponent($sId, $aProperties)
+_WV2React_UpdateComponent($sId, $aData)
 ```
 
-#### _WV2React_DestroyComponent
+#### `_WV2React_GetComponentState`
+Fragt den aktuellen Komponenten-Status ab.
+
+```autoit
+Local $sState = _WV2React_GetComponentState($sId)
+```
+
+#### `_WV2React_DestroyComponent`
 Entfernt eine Komponente.
 
 ```autoit
 _WV2React_DestroyComponent($sId)
 ```
 
-#### _WV2React_SetTheme
+#### `_WV2React_SetTheme`
 Wechselt zwischen Light und Dark Mode.
 
 ```autoit
 _WV2React_SetTheme("dark")  ; oder "light"
 ```
 
-#### _WV2React_SetPrimaryColor
+#### `_WV2React_SetPrimaryColor`
 Setzt die Primaerfarbe fuer alle Komponenten.
 
 ```autoit
 _WV2React_SetPrimaryColor("#10B981")  ; Gruen
 ```
 
-## Verfuegbare Komponenten
+## Verfuegbare Komponenten (`WV2React_UI.au3`)
+
+Die 29 Komponenten unter `ReactFramework/Include/js/dom/components/` bzw. `react/components/` koennen direkt ueber die typisierten Helper-Funktionen in `WV2React_UI.au3` erstellt werden (inklusive `#include "ReactFramework\Include\WV2React_UI.au3"`):
 
 ### Basis-Eingabe (7)
 
-| Komponente | Beschreibung | Optionen |
-|------------|--------------|----------|
-| WV2Button | Schaltflaeche | text, variant, disabled |
-| WV2Input | Textfeld | placeholder, value, type |
-| WV2Textarea | Mehrzeiliges Textfeld | placeholder, rows |
-| WV2Checkbox | Ankreuzfeld | label, checked |
-| WV2Radio | Auswahlfeld | name, options, selected |
-| WV2Switch | Toggle-Schalter | label, checked |
-| WV2Select | Dropdown | options, selected |
+| Komponente | UI-Helper | Optionen / Parameter |
+|------------|-----------|----------------------|
+| WV2Button | `_WV2React_CreateButton($sId, $sText, ...)` | text, variant, size, icon |
+| WV2Input | `_WV2React_CreateInput($sId, ...)` | type, placeholder, label, value |
+| WV2Textarea | `_WV2React_CreateTextarea($sId, ...)` | placeholder, label, value, rows |
+| WV2Checkbox | `_WV2React_CreateCheckbox($sId, $sLabel, ...)` | label, checked |
+| WV2Radio | `_WV2React_CreateRadioGroup($sId, $sLabel, $aOptions, ...)` | label, options, value |
+| WV2Switch | `_WV2React_CreateSwitch($sId, $sLabel, ...)` | label, checked |
+| WV2Select | `_WV2React_CreateSelect($sId, $sLabel, $aOptions, ...)` | label, options, value, placeholder |
 
 ### Erweiterte Eingabe (5)
 
-| Komponente | Beschreibung | Optionen |
-|------------|--------------|----------|
-| WV2DatePicker | Datumsauswahl | value, min, max |
-| WV2TimePicker | Zeitauswahl | value |
-| WV2ColorPicker | Farbauswahl | value |
-| WV2Slider | Schieberegler | min, max, value, step |
-| WV2FileUpload | Datei-Upload | accept, multiple |
+| Komponente | UI-Helper | Optionen / Parameter |
+|------------|-----------|----------------------|
+| WV2DatePicker | `_WV2React_CreateDatePicker($sId, ...)` | label, value, min, max |
+| WV2TimePicker | `_WV2React_CreateTimePicker($sId, ...)` | label, value |
+| WV2ColorPicker | `_WV2React_CreateColorPicker($sId, ...)` | label, value |
+| WV2Slider | `_WV2React_CreateSlider($sId, ...)` | label, value, min, max, step |
+| WV2FileUpload | `_WV2React_CreateFileUpload($sId, ...)` | label, accept, multiple |
 
 ### Navigation (4)
 
-| Komponente | Beschreibung | Optionen |
-|------------|--------------|----------|
-| WV2Tabs | Tab-Navigation | tabs, active |
-| WV2Breadcrumb | Brotkrumen-Navigation | items |
-| WV2Pagination | Seitennavigation | total, current, perPage |
-| WV2Stepper | Schritt-Anzeige | steps, current |
+| Komponente | UI-Helper | Optionen / Parameter |
+|------------|-----------|----------------------|
+| WV2Tabs | `_WV2React_CreateTabs($sId, $aTabs, ...)` | tabs, active |
+| WV2Breadcrumb | `_WV2React_CreateBreadcrumb($sId, $aItems)` | items |
+| WV2Pagination | `_WV2React_CreatePagination($sId, $iTotal, ...)` | total, perPage, current |
+| WV2Stepper | `_WV2React_CreateStepper($sId, $aSteps, ...)` | steps, active |
 
 ### Feedback (5)
 
-| Komponente | Beschreibung | Optionen |
-|------------|--------------|----------|
-| WV2Alert | Hinweismeldung | type, message |
-| WV2Progress | Fortschrittsbalken | value, max |
-| WV2Spinner | Ladeanimation | size |
-| WV2Toast | Benachrichtigung | message, type, duration |
-| WV2Modal | Dialog-Fenster | title, content |
+| Komponente | UI-Helper | Optionen / Parameter |
+|------------|-----------|----------------------|
+| WV2Alert | `_WV2React_CreateAlert($sId, $sMessage, ...)` | message, type, title, dismissable |
+| WV2Progress | `_WV2React_CreateProgress($sId, ...)` | value, label, color |
+| WV2Spinner | `_WV2React_CreateSpinner($sId, ...)` | size, color |
+| WV2Toast | `_WV2React_ShowToast($sMessage, ...)` | message, type, duration |
+| WV2Modal | `_WV2React_CreateModal($sId, $sTitle, $sContent, ...)` | title, content, showClose |
 
-### Anzeige (6)
+### Anzeige & Spezial (8)
 
-| Komponente | Beschreibung | Optionen |
-|------------|--------------|----------|
-| WV2Badge | Kennzeichnung | text, variant |
-| WV2Avatar | Benutzer-Avatar | initials, size |
-| WV2Tag | Entfernbares Tag | text |
-| WV2Divider | Trennlinie | text |
-| WV2StatCard | Statistik-Karte | title, value, change |
-| WV2Accordion | Aufklappbereich | items |
+| Komponente | UI-Helper | Optionen / Parameter |
+|------------|-----------|----------------------|
+| WV2Badge | `_WV2React_CreateBadge($sId, $sText, ...)` | text, variant |
+| WV2Avatar | `_WV2React_CreateAvatar($sId, ...)` | src, name, size |
+| WV2Tag | `_WV2React_CreateTag($sId, $sText, ...)` | text, color, removable |
+| WV2Divider | `_WV2React_CreateDivider($sId, ...)` | text, orientation |
+| WV2StatCard | `_WV2React_CreateStatCard($sId, $sTitle, $sValue, ...)` | title, value, icon, change, positive |
+| WV2Accordion | `_WV2React_CreateAccordion($sId, $aItems, ...)` | items, multiple |
+| WV2Chart | `_WV2React_CreateChart($sId, $sType, $sDataJson)` | type, dataJson |
+| WV2TreeView | `_WV2React_CreateTreeView($sId, $sNodesJson)` | nodesJson |
 
-### Spezial
+> **Sicherheitshinweis:** Die UI-Bibliothek akzeptiert bewusst HTML in Feldern wie `text`, `content` und `icon`. Daten aus nicht vertrauenswuerdigen Webseiten oder Datenbanken duerfen nicht unescaped an diese Properties uebergeben werden (siehe [SECURITY.md](https://github.com/Ralle1976/Autoit-WebView2-UDF/blob/main/SECURITY.md)).
 
-| Komponente | Beschreibung |
-|------------|--------------|
-| WV2Grid | Daten-Tabelle mit Sortierung/Filterung |
-| WV2Map | Leaflet.js Karte |
-| WV2Chart | Chart.js Diagramme |
-| WV2TreeView | Baumansicht |
+## Grid-Komponente (`WV2React_Grid.au3`)
 
-## Grid-Komponente
-
-Die Grid-Komponente bietet erweiterte Funktionen fuer tabellarische Daten.
+Die Grid-Komponente bietet Sortierung, Filterung und Paginierung fuer tabellarische Daten.
 
 ### Grid erstellen
 
@@ -283,7 +289,7 @@ _WV2React_SetGridFilter("myGrid", "Suchbegriff")
 _WV2React_SortGrid("myGrid", "name", "asc")
 ```
 
-## Map-Komponente
+## Map-Komponente (`WV2React_Map.au3`)
 
 Integration von Leaflet.js fuer interaktive Karten.
 
@@ -295,11 +301,11 @@ Integration von Leaflet.js fuer interaktive Karten.
 ; Karte erstellen (Berlin, Zoom 12)
 _WV2React_CreateMap("myMap", 52.52, 13.405, 12)
 
-; Marker hinzufuegen
-_WV2React_AddMapMarker("myMap", "marker1", 52.52, 13.405, "Berlin")
+; Marker hinzufuegen: _WV2React_AddMapMarker($sMapId, $nLat, $nLng, [$sPopup], [$sColor], [$sMarkerId])
+_WV2React_AddMapMarker("myMap", 52.52, 13.405, "Berlin", "#3B82F6", "marker1")
 
-; Marker entfernen
-_WV2React_RemoveMapMarker("myMap", "marker1")
+; Marker entfernen (ueber Marker-Index)
+_WV2React_RemoveMapMarker("myMap", 0)
 
 ; Alle Marker loeschen
 _WV2React_ClearMapMarkers("myMap")
@@ -395,27 +401,27 @@ EndFunc
 
 ```
 Include/js/
+├── all-components.js
+├── components/
 ├── dom/                    ; DOM API Variante (Standard)
 │   ├── all-components.js   ; Alle Komponenten gebundelt
-│   └── components/         ; Einzelne Komponenten-Dateien
+│   └── components/         ; 29 einzelne Komponenten-Dateien
 └── react/                  ; React Variante
     ├── all-components.js   ; React.createElement() Komponenten
-    └── components/         ; Einzelne Komponenten-Dateien
+    └── components/         ; 29 einzelne Komponenten-Dateien
 ```
 
 ## Wichtige Hinweise
 
 ### Message-Pump erforderlich
 
-WebView2 benoetigt eine korrekte Windows Message-Verarbeitung. Ohne die `PeekMessageW`-Schleife funktionieren Maus- und Tastatur-Events nicht!
+WebView2 benoetigt eine korrekte Windows Message-Verarbeitung. In einer eigenen Endlosschleife mit `GUIGetMsg()` sorgt die `PeekMessageW`-Schleife zusammen mit `_WV2React_ProcessEvents()` fuer zuverlaessige Event-Auslieferung:
 
 ```autoit
 Local $tMSG = DllStructCreate("hwnd;uint;wparam;lparam;dword;int[2]")
 While True
-    ; GUI-Events
     If GUIGetMsg() = $GUI_EVENT_CLOSE Then ExitLoop
 
-    ; KRITISCH: Windows Messages verarbeiten
     While DllCall("user32.dll", "bool", "PeekMessageW", "struct*", $tMSG, "hwnd", 0, "uint", 0, "uint", 0, "uint", 1)[0]
         DllCall("user32.dll", "bool", "TranslateMessage", "struct*", $tMSG)
         DllCall("user32.dll", "lresult", "DispatchMessageW", "struct*", $tMSG)
@@ -428,24 +434,19 @@ WEnd
 
 ### DLLs erforderlich
 
-Alle 4 WebView2-DLLs muessen im Skript-Verzeichnis vorhanden sein:
-
-- `WebView2Loader_x64.dll`
-- `WebView2Loader_x86.dll`
-- `WebView2Helper_x64.dll`
-- `WebView2Helper_x86.dll`
+Die Loader-DLLs (und optionalen Helper-DLLs) fuer x86/x64 muessen im Skript-Verzeichnis, in `bin/` oder in `Include/` liegen.
 
 ## Beispiele
 
 ### Showcase
 
-Die vollstaendige Showcase-Demo zeigt alle 27 Komponenten:
+Die vollstaendige Showcase-Demo zeigt die UI-Komponenten mit Dual-Mode Switcher und Light/Dark Theme:
 
 ```
 ReactFramework\Examples\ReactFramework_Showcase.au3
 ```
 
-Startet im Vollbildmodus. Beenden mit ESC oder ueber das Menue.
+Startet im Vollbildmodus. Beenden mit `ESC` oder ueber das Menue.
 
 ### StandortManager
 
@@ -457,6 +458,6 @@ ReactFramework\Examples\StandortManager.au3
 
 ## Siehe auch
 
-- [[API Reference]]
-- [[JavaScript Communication]]
-- [[Examples]]
+- [API Reference](API-Reference)
+- [JavaScript Communication](JavaScript-Communication)
+- [Examples](Examples)

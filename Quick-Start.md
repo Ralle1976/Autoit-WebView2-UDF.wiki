@@ -7,7 +7,7 @@ Get started with WebView2 UDF in 5 minutes!
 ## Prerequisites
 
 - AutoIt 3.3.16.1 or higher installed
-- WebView2 UDF files copied to your project
+- WebView2 UDF files (`Include/` and DLLs from `bin/`) copied to your project
 - Windows 10/11 (or WebView2 Runtime installed)
 
 ---
@@ -171,21 +171,49 @@ _WebView2_Navigate($aWebView, "file:///" & @ScriptDir & "/ui/index.html")
 _WebView2_ExecuteScript($aWebView, "document.body.style.background = 'red'")
 
 ; Get page title
+; A text result arrives as a JSON string literal, quotes included.
+; A number or boolean result needs no decoding.
 Local $sTitle = _WebView2_ExecuteScript($aWebView, "document.title")
+If Not @error Then $sTitle = _WebView2_JsonUnquote($sTitle)
 MsgBox(64, "Page Title", $sTitle)
 
-; Call a JavaScript function
-_WebView2_ExecuteScript($aWebView, "showMessage('Hello from AutoIt!')")
+; Call a JavaScript function safely using _WebView2_JsonQuote
+_WebView2_ExecuteScript($aWebView, "showMessage(" & _WebView2_JsonQuote("Hello from AutoIt!") & ")")
 
 ; Get form values
 Local $sName = _WebView2_ExecuteScript($aWebView, "document.getElementById('name').value")
+If Not @error Then $sName = _WebView2_JsonUnquote($sName)
 ```
 
 ---
 
 ## Step 5: Two-Way Communication
 
-### JavaScript (in your HTML):
+### Recommended: WebMessage Bridge
+
+JavaScript posts directly to AutoIt with `window.chrome.webview.postMessage(...)`:
+
+```javascript
+document.getElementById('saveBtn').onclick = function() {
+    window.chrome.webview.postMessage({action: 'save', data: {name: 'John', age: 30}});
+};
+```
+
+In AutoIt, register a callback before navigating (or poll with `_WebView2_PollWebMessage()`):
+
+```autoit
+_WebView2_SetMessageCallback($aWebView, "_OnWebMessage")
+
+Func _OnWebMessage($sMessage, $sSource)
+    ConsoleWrite("Received from " & $sSource & ": " & $sMessage & @CRLF)
+EndFunc
+```
+
+### Alternative: ExecuteScript Polling
+
+If you prefer request/response polling via `_WebView2_ExecuteScript()`:
+
+**JavaScript (in your HTML):**
 ```javascript
 var pendingAction = null;
 
@@ -198,14 +226,9 @@ function getPendingAction() {
     pendingAction = null;
     return action;
 }
-
-// Button click handler
-document.getElementById('saveBtn').onclick = function() {
-    sendToAutoIt('save', {name: 'John', age: 30});
-};
 ```
 
-### AutoIt:
+**AutoIt:**
 ```autoit
 Global $g_iLastPoll = TimerInit()
 
@@ -216,19 +239,36 @@ While GUIGetMsg() <> $GUI_EVENT_CLOSE
 
         Local $sResult = _WebView2_ExecuteScript($aWebView, "getPendingAction()")
         If $sResult <> "null" And $sResult <> "" Then
-            ; Handle the action
-            ConsoleWrite("Received: " & $sResult & @CRLF)
+            $sResult = _WebView2_JsonUnquote($sResult)
+            If Not @error Then ConsoleWrite("Received: " & $sResult & @CRLF)
         EndIf
     EndIf
     Sleep(10)
 WEnd
 ```
 
+See [JavaScript Communication](JavaScript-Communication) for all patterns, including value pollers for third-party pages.
+
+---
+
+## Step 6: Fill a Form
+
+The page interaction functions wait for, fill, and click page elements by CSS selector, so the page needs no script of its own:
+
+```autoit
+_WebView2_WaitForElement($aWebView, "#name", 10000)
+_WebView2_SetElementValue($aWebView, "#name", 'O"Brien \ Admin')
+_WebView2_ClickElement($aWebView, "#send")
+```
+
+Quotes and backslashes in a value need no escaping. See [Page Interaction](API-Reference#page-interaction-webview2_domau3) in the API reference.
+
 ---
 
 ## Next Steps
 
-- [[Examples]] - More detailed examples
-- [[API Reference]] - All available functions
-- [[JavaScript Communication]] - Advanced communication patterns
-- [[SQLiteManager]] - Full application example
+- [Examples](Examples) - More detailed examples and `/proof` runs
+- [API Reference](API-Reference) - All 52 functions documented
+- [Page Interaction](API-Reference#page-interaction-webview2_domau3) - Read, fill, and click page elements by CSS selector
+- [JavaScript Communication](JavaScript-Communication) - Advanced communication patterns
+- [SQLiteManager](SQLiteManager) - Full application example

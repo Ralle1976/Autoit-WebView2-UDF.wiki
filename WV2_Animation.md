@@ -4,22 +4,21 @@ Animation extension for WebView2 UDF using Anime.js.
 
 ## Overview
 
-WV2_Animation provides powerful animation capabilities for AutoIt applications via WebView2. Create smooth, professional animations with minimal code.
+WV2_Animation provides CSS, SVG, and DOM animation capabilities for AutoIt applications via WebView2 and Anime.js 3.2.1.
 
 ## Features
 
 - **Property Animations**: translate, rotate, scale, opacity, colors
-- **Timeline System**: Sequence multiple animations
-- **Stagger Effects**: Animate multiple elements with delays
-- **SVG Support**: Path drawing and morphing
-- **30+ Easing Functions**: From linear to elastic
-- **CDN-based**: No local files required (Anime.js 3.2.1)
+- **Timeline System**: Sequence multiple animations with offsets
+- **Stagger Effects**: Animate multiple elements with staggered delays
+- **Easing Presets**: Built-in easing constants and custom Anime.js easing strings
+- **JS Wrapper Helpers** (`animation-wrapper.js`): `WV2Anim.drawPath`, `WV2Anim.morphPath`, `WV2Anim.animateNumber`, `WV2Anim.shake`, `WV2Anim.pulse`, `WV2Anim.bounce`, `WV2Anim.fadeIn`/`fadeOut`, `WV2Anim.slideInLeft`/`slideInRight`
+- **Optional CSP Hardening**: Pass `$bCSP = True` to `_WV2Anim_Init()` to lock down external hosts except the Anime.js CDN
 
 ## Installation
 
-1. Copy `Extensions/WV2_Animation/` to your project
-2. Ensure `bin/` folder contains WebView2 DLLs
-3. Include the main file:
+1. Copy `Extensions/WV2_Animation/` (and core `Include/` + `bin/` DLLs) to your project
+2. Include the main file:
 
 ```autoit
 #include "Extensions\WV2_Animation\Include\WV2_Animation.au3"
@@ -42,8 +41,9 @@ If @error Then Exit MsgBox(16, "Error", "Init failed")
 ; Add HTML element
 _WV2Anim_SetHTML('<div class="box" style="width:100px;height:100px;background:#3B82F6;"></div>')
 
-; Animate it
-_WV2Anim_Animate(".box", "translateX", 300, 1000, $WV2ANIM_EASE_OUT_ELASTIC)
+; Animate it using a [Property, Value] pair array
+Local $aProps[2] = ["translateX", 300]
+_WV2Anim_Animate(".box", $aProps, 1000, $WV2ANIM_EASE_OUTELASTIC)
 
 ; Main loop
 While GUIGetMsg() <> $GUI_EVENT_CLOSE
@@ -57,142 +57,130 @@ _WebView2_Close($aWebView)
 
 ### Initialization
 
-#### _WV2Anim_Init
+#### `_WV2Anim_Init`
 Initializes WebView2 with Anime.js.
 
 ```autoit
-$aWebView = _WV2Anim_Init($hGUI, $iX, $iY, $iWidth, $iHeight)
-```
-
-### Basic Animation
-
-#### _WV2Anim_Animate
-Animate a single property.
-
-```autoit
-_WV2Anim_Animate($sSelector, $sProperty, $vValue, $iDuration, $sEasing = "easeOutQuad")
+$aWebView = _WV2Anim_Init($hGUI, $iX, $iY, $iWidth, $iHeight [, $sInitialHTML = "" [, $bCSP = False]])
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| $sSelector | String | CSS selector (e.g., ".box", "#myId") |
-| $sProperty | String | Property to animate |
-| $vValue | Mixed | Target value |
-| $iDuration | Integer | Duration in milliseconds |
-| $sEasing | String | Easing function |
+| `$hGUI` | Handle | Parent GUI handle |
+| `$iX`, `$iY` | Integer | Position |
+| `$iWidth`, `$iHeight` | Integer | Size |
+| `$sInitialHTML` | String | (Optional) Initial HTML body content |
+| `$bCSP` | Boolean | (Optional) `True` injects a strict Content-Security-Policy meta tag allowing only inline code and the Anime.js CDN (default: `False`) |
 
-#### _WV2Anim_AnimateEx
-Extended animation with JSON options.
+### Basic Animation
+
+#### `_WV2Anim_Animate`
+Animates one or more properties using a `[Property, Value, ...]` array.
 
 ```autoit
-_WV2Anim_AnimateEx($sSelector, $sOptionsJSON)
+_WV2Anim_Animate($sSelector, $aProperties [, $iDuration = 1000 [, $sEasing = "easeOutQuad"]])
 ```
 
-### Animatable Properties
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `$sSelector` | String | CSS selector (e.g., `".box"`, `"#myId"`) |
+| `$aProperties` | Array | 1D array of `[Property, Value]` pairs, e.g. `["translateX", "250px", "rotate", "360deg"]` |
+| `$iDuration` | Integer | Duration in milliseconds (default: `1000`) |
+| `$sEasing` | String | Easing function name or constant (default: `"easeOutQuad"`) |
 
-| Category | Properties |
-|----------|------------|
-| **Transform** | translateX, translateY, rotate, scale, skewX, skewY |
-| **CSS** | opacity, backgroundColor, color, width, height, borderRadius |
-| **SVG** | strokeDashoffset, d (path morphing) |
+#### `_WV2Anim_AnimateEx`
+Extended animation with a raw JSON options string for full Anime.js configuration.
 
-### Easing Functions
+```autoit
+_WV2Anim_AnimateEx($sSelector, $sJsonOptions)
+```
 
-| Constant | Effect |
-|----------|--------|
-| $WV2ANIM_EASE_LINEAR | Linear |
-| $WV2ANIM_EASE_IN_QUAD | Accelerate (quadratic) |
-| $WV2ANIM_EASE_OUT_QUAD | Decelerate (quadratic) |
-| $WV2ANIM_EASE_IN_OUT_QUAD | Accelerate then decelerate |
-| $WV2ANIM_EASE_OUT_ELASTIC | Elastic overshoot |
-| $WV2ANIM_EASE_OUT_BOUNCE | Bouncing effect |
-| $WV2ANIM_EASE_SPRING | Spring physics |
+### Easing Constants (`WV2_Animation.au3`)
+
+| Constant | Value |
+|----------|-------|
+| `$WV2ANIM_EASE_LINEAR` | `"linear"` |
+| `$WV2ANIM_EASE_INQUAD` | `"easeInQuad"` |
+| `$WV2ANIM_EASE_OUTQUAD` | `"easeOutQuad"` |
+| `$WV2ANIM_EASE_INOUTQUAD` | `"easeInOutQuad"` |
+| `$WV2ANIM_EASE_INCUBIC` | `"easeInCubic"` |
+| `$WV2ANIM_EASE_OUTCUBIC` | `"easeOutCubic"` |
+| `$WV2ANIM_EASE_INOUTCUBIC` | `"easeInOutCubic"` |
+| `$WV2ANIM_EASE_INEXPO` | `"easeInExpo"` |
+| `$WV2ANIM_EASE_OUTEXPO` | `"easeOutExpo"` |
+| `$WV2ANIM_EASE_INOUTEXPO` | `"easeInOutExpo"` |
+| `$WV2ANIM_EASE_INELASTIC` | `"easeInElastic"` |
+| `$WV2ANIM_EASE_OUTELASTIC` | `"easeOutElastic"` |
+| `$WV2ANIM_EASE_INOUTELASTIC` | `"easeInOutElastic"` |
+| `$WV2ANIM_EASE_SPRING` | `"spring(1, 80, 10, 0)"` |
 
 ### Timeline
 
-#### _WV2Anim_Timeline
-Create a new timeline.
+#### `_WV2Anim_Timeline`
+Creates a new timeline and returns its ID string.
 
 ```autoit
 $sTimelineId = _WV2Anim_Timeline($bAutoplay = True)
 ```
 
-#### _WV2Anim_TimelineAdd
-Add animation to timeline.
+#### `_WV2Anim_TimelineAdd`
+Adds an animation step to a timeline.
 
 ```autoit
-_WV2Anim_TimelineAdd($sTimelineId, $sSelector, $sOptionsJSON, $sOffset = "")
+_WV2Anim_TimelineAdd($sTimelineID, $sSelector, $aProperties [, $iDuration = 1000 [, $sEasing = "easeOutQuad" [, $iOffset = 0]]])
 ```
 
-| Offset | Meaning |
-|--------|---------|
-| `""` | After previous |
-| `"+=500"` | 500ms after previous ends |
-| `"-=200"` | 200ms before previous ends |
-| `0` | At timeline start |
+| Offset (`$iOffset`) | Meaning |
+|---------------------|---------|
+| `0` | Immediately after previous step |
+| `"+=500"` | 500 ms after previous step ends |
+| `"-=200"` | 200 ms overlap with previous step |
 
-### Timeline Controls
+#### Timeline Controls
 
 ```autoit
-_WV2Anim_TimelinePlay($sTimelineId)
-_WV2Anim_TimelinePause($sTimelineId)
-_WV2Anim_TimelineRestart($sTimelineId)
-_WV2Anim_TimelineReverse($sTimelineId)
+_WV2Anim_TimelinePlay($sTimelineID)
+_WV2Anim_TimelinePause($sTimelineID)
+_WV2Anim_TimelineRestart($sTimelineID)
+_WV2Anim_TimelineReverse($sTimelineID)
 ```
 
 ### Stagger Effects
 
-#### _WV2Anim_Stagger
-Animate multiple elements with staggered timing.
+#### `_WV2Anim_Stagger`
+Animates multiple elements with a staggered delay between targets.
 
 ```autoit
-_WV2Anim_Stagger($sSelector, $sProperty, $vValue, $iDuration, $iStaggerDelay, $sEasing)
+_WV2Anim_Stagger($sSelector, $aProperties [, $iDelay = 100 [, $iDuration = 1000 [, $sEasing = "easeOutQuad"]]])
 ```
 
-### Helper Animations
-
-Pre-built animation effects:
+### HTML, JS & Control
 
 ```autoit
-_WV2Anim_Shake($sSelector, $iIntensity = 10)
-_WV2Anim_Pulse($sSelector)
-_WV2Anim_Bounce($sSelector)
-_WV2Anim_FadeIn($sSelector, $iDuration = 500)
-_WV2Anim_FadeOut($sSelector, $iDuration = 500)
-_WV2Anim_SlideInLeft($sSelector)
-_WV2Anim_SlideInRight($sSelector)
-```
-
-### SVG Animations
-
-#### _WV2Anim_DrawPath
-Animate SVG path drawing.
-
-```autoit
-_WV2Anim_DrawPath($sSelector, $iDuration, $sEasing)
-```
-
-#### _WV2Anim_MorphPath
-Morph between two SVG paths.
-
-```autoit
-_WV2Anim_MorphPath($sSelector, $sTargetPath, $iDuration)
-```
-
-### Control
-
-#### _WV2Anim_Stop
-Stop animation on element.
-
-```autoit
+_WV2Anim_SetHTML($sHTML)
+_WV2Anim_ExecuteJS($sScript)
 _WV2Anim_Stop($sSelector)
+_WV2Anim_StopAll()
 ```
 
-#### _WV2Anim_StopAll
-Stop all animations.
+### JavaScript Wrapper Helpers (`Extensions/WV2_Animation/Include/js/animation-wrapper.js`)
+
+When `animation-wrapper.js` is loaded alongside `WV2_Animation.au3`, additional helper methods are available via `_WV2Anim_ExecuteJS()`:
 
 ```autoit
-_WV2Anim_StopAll()
+; Built-in effects
+_WV2Anim_ExecuteJS("WV2Anim.shake('.box', 15, 500)")
+_WV2Anim_ExecuteJS("WV2Anim.pulse('.box', 1.2, 600)")
+_WV2Anim_ExecuteJS("WV2Anim.bounce('.box', 60, 1000)")
+_WV2Anim_ExecuteJS("WV2Anim.fadeIn('.box', 800)")
+_WV2Anim_ExecuteJS("WV2Anim.fadeOut('.box', 800)")
+_WV2Anim_ExecuteJS("WV2Anim.slideInLeft('.box', 100, 800)")
+_WV2Anim_ExecuteJS("WV2Anim.slideInRight('.box', 100, 800)")
+
+; SVG & counter helpers
+_WV2Anim_ExecuteJS("WV2Anim.drawPath('#logo-path', 2000, 'easeInOutQuad')")
+_WV2Anim_ExecuteJS("WV2Anim.morphPath('#path1', 'M 10 10 L 90 90', 1500)")
+_WV2Anim_ExecuteJS("WV2Anim.animateNumber('#counter', 0, 100, 2000, 0)")
 ```
 
 ## Examples
@@ -201,42 +189,32 @@ _WV2Anim_StopAll()
 
 ```autoit
 Local $sTimeline = _WV2Anim_Timeline(False)
-_WV2Anim_TimelineAdd($sTimeline, ".box", '{"translateX":250,"duration":500}')
-_WV2Anim_TimelineAdd($sTimeline, ".box", '{"rotate":"1turn","duration":500}')
-_WV2Anim_TimelineAdd($sTimeline, ".box", '{"scale":1.5,"duration":300}')
+Local $aStep1[2] = ["translateX", 250]
+Local $aStep2[2] = ["rotate", "1turn"]
+Local $aStep3[2] = ["scale", 1.5]
+
+_WV2Anim_TimelineAdd($sTimeline, ".box", $aStep1, 500)
+_WV2Anim_TimelineAdd($sTimeline, ".box", $aStep2, 500)
+_WV2Anim_TimelineAdd($sTimeline, ".box", $aStep3, 300)
 _WV2Anim_TimelinePlay($sTimeline)
 ```
 
 ### Stagger Grid
 
 ```autoit
-; Animate 12 boxes with 50ms delay between each
-_WV2Anim_Stagger(".grid-item", "opacity", 1, 500, 50, "easeOutQuad")
-```
-
-### SVG Logo Draw
-
-```autoit
-; Draw SVG path over 2 seconds
-_WV2Anim_DrawPath("#logo-path", 2000, "easeInOutQuad")
-```
-
-### Number Counter
-
-```autoit
-; Animate number from 0 to 100
-_WV2Anim_ExecuteJS("WV2Animation.animateNumber('#counter', 0, 100, 2000)")
+; Animate .grid-item elements with 50 ms delay between each
+Local $aProps[2] = ["opacity", 1]
+_WV2Anim_Stagger(".grid-item", $aProps, 50, 500, $WV2ANIM_EASE_OUTQUAD)
 ```
 
 ## Performance Tips
 
-1. **Use transforms** over position properties (faster GPU rendering)
-2. **Add `will-change`** CSS for frequently animated elements
-3. **Avoid animating** layout properties (width, height, margin)
-4. **Use `requestAnimationFrame`** for custom animations
+1. **Use transforms** (`translateX`, `translateY`, `rotate`, `scale`) over layout properties for GPU-accelerated rendering.
+2. **Add `will-change: transform`** in CSS for frequently animated elements.
+3. **Avoid animating** layout properties (`width`, `height`, `margin`) when transforms work.
 
 ## See Also
 
-- [[Home]] - Main documentation
-- [[WV2React Framework]] - UI components
-- [[WV2_Chart]] - Chart extension
+- [Home](Home) - Main documentation
+- [WV2React Framework](WV2React-Framework) - UI components
+- [WV2_Chart](WV2_Chart) - Chart extension

@@ -10,8 +10,8 @@ SQLite Manager Pro is a full-featured database management application built with
 |--------|---------|
 | **Purpose** | SQLite database management |
 | **Technology** | AutoIt3 + WebView2 + SQLite |
-| **Lines of Code** | ~1100 (AutoIt) + ~800 (JavaScript) |
-| **Features** | Query editor, Schema browser, ERD visualization |
+| **Lines of Code** | ~1,120 (AutoIt) + ~1,040 (JavaScript) + ~740 (CSS) + ~110 (HTML) |
+| **Features** | Query editor, Schema browser, ERD visualization, Query Wizard |
 
 ---
 
@@ -20,22 +20,22 @@ SQLite Manager Pro is a full-featured database management application built with
 ### Main Interface
 ![Main Interface](https://raw.githubusercontent.com/Ralle1976/Autoit-WebView2-UDF/main/docs/wiki/Bilder/MainInterface.jpg)
 
-*SQLite Manager Pro - Hauptansicht mit Schema-Browser, SQL-Editor und Ergebnisbereich*
+*SQLite Manager Pro - Main view with schema browser, SQL editor, and result grid*
 
 ### Schema Browser
 ![Schema Browser](https://raw.githubusercontent.com/Ralle1976/Autoit-WebView2-UDF/main/docs/wiki/Bilder/Schema.jpg)
 
-*Schema-Panel mit Tabellen, Spalten und Datentypen*
+*Schema panel with tables, columns, and data types*
 
 ### Query Wizard
 ![Query Wizard](https://raw.githubusercontent.com/Ralle1976/Autoit-WebView2-UDF/main/docs/wiki/Bilder/QuerryWizard.jpg)
 
-*Query Wizard fuer einfache SQL-Erstellung*
+*Query Wizard for guided SQL creation*
 
 ### SQL Templates
 ![Templates](https://raw.githubusercontent.com/Ralle1976/Autoit-WebView2-UDF/main/docs/wiki/Bilder/Templates.jpg)
 
-*Vorgefertigte SQL-Vorlagen fuer haeufige Abfragen*
+*Prebuilt SQL templates for common queries*
 
 ---
 
@@ -61,6 +61,7 @@ SQLite Manager Pro is a full-featured database management application built with
 - **Relationship Lines**: Foreign key connections
 - **Zoom Controls**: +/- and reset
 - **Column Details**: PK/FK/NOT NULL markers
+- **Safe Identifier Escaping**: Table and column names are sanitized before rendering
 
 ### Query Wizard
 - **SELECT Builder**: Tables, columns, WHERE, ORDER BY, LIMIT
@@ -85,13 +86,14 @@ SQLite Manager Pro is a full-featured database management application built with
 ### File Structure
 ```
 SQLiteManager/
-├── SQLiteManager.au3      # Main application (1107 lines)
-├── HANDBUCH.md            # User manual
-├── sqlite3.dll            # SQLite library
+├── SQLiteManager.au3      # Main application
+├── HANDBUCH.md            # User manual (German)
+├── sqlite3_x64.dll        # 64-bit SQLite library
+├── sqlite3_x86.dll        # 32-bit SQLite library
 └── ui/
-    ├── template.html      # HTML structure (110 lines)
-    ├── styles.css         # Styling (740 lines)
-    └── scripts.js         # JavaScript logic (965 lines)
+    ├── template.html      # HTML structure
+    ├── styles.css         # Styling
+    └── scripts.js         # JavaScript logic
 ```
 
 ### Communication Flow
@@ -120,8 +122,8 @@ SQLiteManager/
               │
               ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                     sqlite3.dll                              │
-│                   (Database Engine)                          │
+│                sqlite3_x64.dll / sqlite3_x86.dll            │
+│                        (Database Engine)                    │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -136,13 +138,13 @@ SQLiteManager/
 _SQLite_Query($g_hDB, "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view')", $hQuery)
 
 ; For each table, get columns
-_SQLite_Query($g_hDB, "PRAGMA table_info('" & $sTableName & "')", $hColQuery)
+_SQLite_Query($g_hDB, "PRAGMA table_info(" & __SQLQuoteIdent($sTableName) & ")", $hColQuery)
 
 ; Get foreign keys
-_SQLite_Query($g_hDB, "PRAGMA foreign_key_list('" & $sTableName & "')", $hFKQuery)
+_SQLite_Query($g_hDB, "PRAGMA foreign_key_list(" & __SQLQuoteIdent($sTableName) & ")", $hFKQuery)
 
 ; Get indexes
-_SQLite_Query($g_hDB, "PRAGMA index_list('" & $sTableName & "')", $hIdxQuery)
+_SQLite_Query($g_hDB, "PRAGMA index_list(" & __SQLQuoteIdent($sTableName) & ")", $hIdxQuery)
 ```
 
 ### JSON Data Format
@@ -192,51 +194,25 @@ EndFunc
 
 ### ERD Generation (JavaScript)
 
-```javascript
-function generateMermaidERD() {
-    var lines = ['erDiagram'];
-
-    // Add relationships
-    tables.forEach(function(table) {
-        table.fk.forEach(function(fk) {
-            var parts = fk.to.split('.');
-            lines.push('    ' + parts[0] + ' ||--o{ ' + table.n + ' : "' + fk.from + '"');
-        });
-    });
-
-    // Add table definitions
-    tables.forEach(function(table) {
-        lines.push('    ' + table.n + ' {');
-        table.cols.forEach(function(col) {
-            var type = sanitizeType(col.t);
-            var markers = col.pk ? ' "PK"' : '';
-            lines.push('        ' + type + ' ' + col.n + markers);
-        });
-        lines.push('    }');
-    });
-
-    return lines.join('\n');
-}
-```
+`SQLiteManager/ui/scripts.js` sanitizes table/column identifiers and renders Mermaid `erDiagram` markup from the extracted foreign keys and columns (`PK`/`FK` markers), escaping untrusted database metadata before DOM/SVG insertion.
 
 ---
 
 ## Running SQLiteManager
 
-1. Ensure WebView2 Runtime is installed
-2. Place `sqlite3.dll` in the SQLiteManager folder
-3. Run:
+1. Ensure WebView2 Runtime is installed.
+2. Ensure `sqlite3_x64.dll` / `sqlite3_x86.dll` and the WebView2 DLLs from `bin/` are available.
+3. Run from the `SQLiteManager` directory:
 ```batch
-"C:\Program Files (x86)\AutoIt3\AutoIt3.exe" SQLiteManager.au3
+AutoIt3_x64.exe SQLiteManager.au3
 ```
-
-4. Open a SQLite database via File → Open
-5. Execute queries with F5
+4. Open a SQLite database via **File → Open**.
+5. Execute queries with **F5**.
 
 ---
 
 ## Learn More
 
-- [[JavaScript Communication]] - Communication patterns used
-- [[API Reference]] - WebView2 functions used
-- [[ERD Visualization]] - ERD implementation details
+- [JavaScript Communication](JavaScript-Communication) - Communication patterns used
+- [API Reference](API-Reference) - WebView2 functions used
+- [Architecture, Security & Testing](Architecture-Security-and-Testing) - XSS/SQL escaping and bridge safety rules

@@ -1,10 +1,10 @@
 # WV2_Chart Extension
 
-Data visualization extension for WebView2 UDF using Chart.js.
+Data visualization extension for WebView2 UDF using Chart.js 4.4.1.
 
 ## Overview
 
-WV2_Chart provides easy integration of Chart.js into AutoIt applications via WebView2. Create interactive charts with minimal code.
+WV2_Chart integrates Chart.js into AutoIt applications via WebView2, enabling interactive charts with minimal code.
 
 ## Features
 
@@ -12,13 +12,13 @@ WV2_Chart provides easy integration of Chart.js into AutoIt applications via Web
 - **Real-time Updates**: Update chart data dynamically
 - **Theming**: Light/Dark mode support
 - **Events**: Click callbacks for interactivity
-- **CDN-based**: No local files required (Chart.js 4.4.1)
+- **Optional CSP Hardening**: Pass `$bCSP = True` to `_WV2Chart_Init()` to lock down external hosts except the Chart.js CDN
+- **CDN-based**: Chart.js 4.4.1 loaded from jsDelivr CDN (no local JS bundle needed)
 
 ## Installation
 
-1. Copy `Extensions/WV2_Chart/` to your project
-2. Ensure `bin/` folder contains WebView2 DLLs
-3. Include the main file:
+1. Copy `Extensions/WV2_Chart/` (and core `Include/` + `bin/` DLLs) to your project
+2. Include the main file:
 
 ```autoit
 #include "Extensions\WV2_Chart\Include\WV2_Chart.au3"
@@ -38,11 +38,10 @@ GUISetState(@SW_SHOW)
 Local $aWebView = _WV2Chart_Init($hGUI, 10, 10, 780, 580)
 If @error Then Exit MsgBox(16, "Error", "Init failed")
 
-; Create Line Chart
+; Create Line Chart: $aDatasets is a 2D array [n][0]=Label, [n][1]=Data-Array, [n][2]=Color (optional)
 Local $aLabels[5] = ["Jan", "Feb", "Mar", "Apr", "May"]
-Local $aDatasets[1][2]
-$aDatasets[0][0] = "Sales"
-$aDatasets[0][1] = "65,59,80,81,56"
+Local $aSalesData[5] = [65, 59, 80, 81, 56]
+Local $aDatasets[1][2] = [["Sales", $aSalesData]]
 
 _WV2Chart_Create("chart1", $WV2CHART_TYPE_LINE, $aLabels, $aDatasets)
 
@@ -58,68 +57,76 @@ _WebView2_Close($aWebView)
 
 ### Initialization
 
-#### _WV2Chart_Init
+#### `_WV2Chart_Init`
 Initializes WebView2 with Chart.js.
 
 ```autoit
-$aWebView = _WV2Chart_Init($hGUI, $iX, $iY, $iWidth, $iHeight, $sTheme = "light")
+$aWebView = _WV2Chart_Init($hGUI, $iX, $iY, $iWidth, $iHeight [, $sTheme = "light" [, $bCSP = False]])
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| $hGUI | Handle | Parent GUI handle |
-| $iX, $iY | Integer | Position |
-| $iWidth, $iHeight | Integer | Size |
-| $sTheme | String | "light" or "dark" |
+| `$hGUI` | Handle | Parent GUI handle |
+| `$iX`, `$iY` | Integer | Position |
+| `$iWidth`, `$iHeight` | Integer | Size |
+| `$sTheme` | String | `"light"` or `"dark"` (default: `"light"`) |
+| `$bCSP` | Boolean | (Optional) `True` injects a strict Content-Security-Policy meta tag allowing only inline code and the Chart.js CDN (default: `False`) |
 
 ### Chart Creation
 
-#### _WV2Chart_Create
+#### `_WV2Chart_Create`
 Creates a new chart.
 
 ```autoit
-_WV2Chart_Create($sId, $iType, $aLabels, $aDatasets, $aOptions = "")
+_WV2Chart_Create($sId, $sType, $aLabels, $aDatasets [, $aOptions = Default])
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| $sId | String | Unique chart ID |
-| $iType | Integer | Chart type constant |
-| $aLabels | Array | X-axis labels |
-| $aDatasets | Array[n][2] | [Name, "comma,separated,values"] |
-| $aOptions | String | JSON options (optional) |
+| `$sId` | String | Unique chart ID |
+| `$sType` | String | Chart type constant (`$WV2CHART_TYPE_*`) |
+| `$aLabels` | 1D Array | X-axis labels |
+| `$aDatasets` | 2D Array | `[n][0]` = Dataset label, `[n][1]` = 1D numeric data array, `[n][2]` = Background color (optional) |
+| `$aOptions` | String | JSON string with Chart.js options (optional) |
 
 ### Chart Types
 
 | Constant | Value | Description |
 |----------|-------|-------------|
-| $WV2CHART_TYPE_LINE | 0 | Line chart |
-| $WV2CHART_TYPE_BAR | 1 | Bar chart |
-| $WV2CHART_TYPE_PIE | 2 | Pie chart |
-| $WV2CHART_TYPE_DOUGHNUT | 3 | Doughnut chart |
-| $WV2CHART_TYPE_RADAR | 4 | Radar chart |
-| $WV2CHART_TYPE_POLARAREA | 5 | Polar area chart |
+| `$WV2CHART_TYPE_LINE` | `"line"` | Line chart |
+| `$WV2CHART_TYPE_BAR` | `"bar"` | Bar chart |
+| `$WV2CHART_TYPE_PIE` | `"pie"` | Pie chart |
+| `$WV2CHART_TYPE_DOUGHNUT` | `"doughnut"` | Doughnut chart |
+| `$WV2CHART_TYPE_RADAR` | `"radar"` | Radar chart |
+| `$WV2CHART_TYPE_POLAR` | `"polarArea"` | Polar area chart |
 
 ### Data Updates
 
-#### _WV2Chart_Update
-Updates chart with new data.
+#### `_WV2Chart_Update`
+Updates a chart with new labels and datasets.
 
 ```autoit
 _WV2Chart_Update($sId, $aLabels, $aDatasets)
 ```
 
-#### _WV2Chart_UpdateDataset
-Fast update for single dataset (ideal for real-time).
+#### `_WV2Chart_UpdateDataset`
+Fast update for a single dataset (ideal for real-time updates).
 
 ```autoit
-_WV2Chart_UpdateDataset($sId, $iDatasetIndex, $aNewData)
+_WV2Chart_UpdateDataset($sId, $iDatasetIndex, $aData)
+```
+
+#### `_WV2Chart_GetChartData`
+Reads the current chart data as JSON (experimental).
+
+```autoit
+Local $sJson = _WV2Chart_GetChartData($sId)
 ```
 
 ### Theming
 
-#### _WV2Chart_SetTheme
-Switch between light and dark mode.
+#### `_WV2Chart_SetTheme`
+Switches between light and dark mode (`$WV2CHART_THEME_LIGHT` / `$WV2CHART_THEME_DARK`).
 
 ```autoit
 _WV2Chart_SetTheme("dark")  ; or "light"
@@ -127,28 +134,28 @@ _WV2Chart_SetTheme("dark")  ; or "light"
 
 ### Events
 
-#### _WV2Chart_OnClick
-Register click callback.
+#### `_WV2Chart_OnClick`
+Registers a global click callback function reference for chart clicks.
 
 ```autoit
-_WV2Chart_OnClick($sId, "_MyClickHandler")
+_WV2Chart_OnClick(_MyClickHandler)
 
-Func _MyClickHandler($sChartId, $iDatasetIndex, $iDataIndex, $sLabel, $nValue)
-    ConsoleWrite("Clicked: " & $sLabel & " = " & $nValue & @CRLF)
+Func _MyClickHandler($sChartId, $iDatasetIndex, $iDataIndex)
+    ConsoleWrite("Clicked: " & $sChartId & " dataset=" & $iDatasetIndex & " index=" & $iDataIndex & @CRLF)
 EndFunc
 ```
 
 ### Cleanup
 
-#### _WV2Chart_Destroy
-Remove a single chart.
+#### `_WV2Chart_Destroy`
+Removes a single chart.
 
 ```autoit
 _WV2Chart_Destroy($sId)
 ```
 
-#### _WV2Chart_Clear
-Remove all charts.
+#### `_WV2Chart_Clear`
+Removes all charts.
 
 ```autoit
 _WV2Chart_Clear()
@@ -160,11 +167,13 @@ _WV2Chart_Clear()
 
 ```autoit
 Local $aLabels[4] = ["Q1", "Q2", "Q3", "Q4"]
-Local $aDatasets[2][2]
-$aDatasets[0][0] = "2023"
-$aDatasets[0][1] = "100,120,115,130"
-$aDatasets[1][0] = "2024"
-$aDatasets[1][1] = "110,125,140,155"
+Local $aData2023[4] = [100, 120, 115, 130]
+Local $aData2024[4] = [110, 125, 140, 155]
+
+Local $aDatasets[2][3] = [ _
+    ["2023", $aData2023, "#3B82F6"], _
+    ["2024", $aData2024, "#10B981"] _
+]
 
 _WV2Chart_Create("comparison", $WV2CHART_TYPE_BAR, $aLabels, $aDatasets)
 ```
@@ -173,19 +182,19 @@ _WV2Chart_Create("comparison", $WV2CHART_TYPE_BAR, $aLabels, $aDatasets)
 
 ```autoit
 ; In timer or loop
-Local $aNewData[5] = [Random(50,100), Random(50,100), Random(50,100), Random(50,100), Random(50,100)]
+Local $aNewData[5] = [Random(50,100,1), Random(50,100,1), Random(50,100,1), Random(50,100,1), Random(50,100,1)]
 _WV2Chart_UpdateDataset("realtime", 0, $aNewData)
 ```
 
-### Custom Colors
+### Custom Chart.js Options
 
 ```autoit
-Local $sOptions = '{"datasets":[{"backgroundColor":"rgba(255,99,132,0.5)","borderColor":"rgb(255,99,132)"}]}'
+Local $sOptions = '{"responsive":true,"plugins":{"title":{"display":true,"text":"Custom Chart"}}}'
 _WV2Chart_Create("custom", $WV2CHART_TYPE_LINE, $aLabels, $aDatasets, $sOptions)
 ```
 
 ## See Also
 
-- [[Home]] - Main documentation
-- [[WV2React Framework]] - UI components
-- [[WV2_Animation]] - Animation extension
+- [Home](Home) - Main documentation
+- [WV2React Framework](WV2React-Framework) - UI components
+- [WV2_Animation](WV2_Animation) - Animation extension
